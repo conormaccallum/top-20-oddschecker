@@ -1,65 +1,167 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useEffect, useMemo, useState } from "react";
+
+type Row = {
+  player_name: string;
+  top20_prob_model: number;
+  top20_fair_odds_dec: number;
+  market_odds_best_dec: number;
+  market_book_best: string;
+  edge_prob: number;
+  value_flag: boolean;
+  bet_flag: boolean;
+  sg_app?: number;
+  sg_ott?: number;
+  sg_arg?: number;
+  sg_putt?: number;
+  total_fit_adjustment?: number;
+  total_course_history_adjustment?: number;
+  std_deviation?: number;
+};
+
+function num(x: unknown): number {
+  const v = Number(x);
+  return Number.isFinite(v) ? v : NaN;
+}
+
+export default function Page() {
+  const [rows, setRows] = useState<Row[]>([]);
+  const [search, setSearch] = useState("");
+  const [onlyBets, setOnlyBets] = useState(true);
+  const [minEdgePct, setMinEdgePct] = useState(1.0); // %
+  const [sortKey, setSortKey] = useState<"edge" | "prob" | "odds">("edge");
+
+  useEffect(() => {
+    fetch("/results.json", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => setRows(d));
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const minEdge = minEdgePct / 100;
+
+    const base = rows
+      .filter((r) => (q ? r.player_name?.toLowerCase().includes(q) : true))
+      .filter((r) => (onlyBets ? !!r.bet_flag : true))
+      .filter((r) => num(r.edge_prob) >= minEdge);
+
+    const sorted = [...base].sort((a, b) => {
+      if (sortKey === "edge") return num(b.edge_prob) - num(a.edge_prob);
+      if (sortKey === "prob") return num(b.top20_prob_model) - num(a.top20_prob_model);
+      return num(b.market_odds_best_dec) - num(a.market_odds_best_dec);
+    });
+
+    return sorted;
+  }, [rows, search, onlyBets, minEdgePct, sortKey]);
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <main style={{ padding: 24, fontFamily: "system-ui, -apple-system, Segoe UI, Roboto" }}>
+      <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 6 }}>Top-20 Value Screen</h1>
+      <div style={{ opacity: 0.7, marginBottom: 16 }}>
+        Showing {filtered.length} of {rows.length}
+      </div>
+
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginBottom: 16 }}>
+        <input
+          placeholder="Search player"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          style={{ padding: 8, border: "1px solid #ccc", borderRadius: 8, minWidth: 220 }}
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+
+        <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          Min edge (%)
+          <input
+            type="number"
+            step="0.25"
+            value={minEdgePct}
+            onChange={(e) => setMinEdgePct(Number(e.target.value))}
+            style={{ padding: 8, border: "1px solid #ccc", borderRadius: 8, width: 110 }}
+          />
+        </label>
+
+        <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <input type="checkbox" checked={onlyBets} onChange={(e) => setOnlyBets(e.target.checked)} />
+          Only bet_flag
+        </label>
+
+        <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          Sort
+          <select
+            value={sortKey}
+            onChange={(e) => setSortKey(e.target.value as any)}
+            style={{ padding: 8, border: "1px solid #ccc", borderRadius: 8 }}
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+            <option value="edge">Edge</option>
+            <option value="prob">Model P(Top20)</option>
+            <option value="odds">Best market odds</option>
+          </select>
+        </label>
+      </div>
+
+      <div style={{ overflowX: "auto" }}>
+        <table style={{ borderCollapse: "collapse", width: "100%" }}>
+          <thead>
+            <tr>
+              {[
+                "Player",
+                "Model P(Top20)",
+                "Model fair odds",
+                "Best market odds",
+                "Book",
+                "Edge",
+                "Bet?",
+              ].map((h) => (
+                <th
+                  key={h}
+                  style={{
+                    textAlign: "left",
+                    padding: 10,
+                    borderBottom: "1px solid #ddd",
+                    whiteSpace: "nowrap",
+                    fontSize: 13,
+                  }}
+                >
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((r) => (
+              <tr key={r.player_name}>
+                <td style={{ padding: 10, borderBottom: "1px solid #f0f0f0", whiteSpace: "nowrap" }}>
+                  {r.player_name}
+                </td>
+                <td style={{ padding: 10, borderBottom: "1px solid #f0f0f0" }}>
+                  {(num(r.top20_prob_model) * 100).toFixed(1)}%
+                </td>
+                <td style={{ padding: 10, borderBottom: "1px solid #f0f0f0" }}>
+                  {num(r.top20_fair_odds_dec).toFixed(2)}
+                </td>
+                <td style={{ padding: 10, borderBottom: "1px solid #f0f0f0" }}>
+                  {num(r.market_odds_best_dec).toFixed(2)}
+                </td>
+                <td style={{ padding: 10, borderBottom: "1px solid #f0f0f0" }}>{r.market_book_best}</td>
+                <td style={{ padding: 10, borderBottom: "1px solid #f0f0f0" }}>
+                  {(num(r.edge_prob) * 100).toFixed(2)}%
+                </td>
+                <td style={{ padding: 10, borderBottom: "1px solid #f0f0f0" }}>{r.bet_flag ? "YES" : ""}</td>
+              </tr>
+            ))}
+            {filtered.length === 0 ? (
+              <tr>
+                <td colSpan={7} style={{ padding: 14, opacity: 0.7 }}>
+                  No rows match filters.
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
+    </main>
   );
 }
+
